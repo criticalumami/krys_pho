@@ -39,14 +39,11 @@
 
     <div id="map"></div>
 
-    <!-- Leaflet JS -->
     <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-    <!-- Exifr JS for reading metadata -->
-    <script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
 
     <script>
-        // 1. Initialize the map (Defaulted to Beirut)
-        const map = L.map('map').setView([33.8938, 35.5018], 13);
+        // 1. Initialize the map (view will be set dynamically)
+        const map = L.map('map');
 
         // 2. Add the OpenStreetMap basemap
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -54,53 +51,60 @@
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
 
-        // 3. Define the list of photos hosted in your GitHub repo
-        // You will need to manually list your filenames here, or use a script to generate this array.
-        const photos = [
-            'photos/image1.jpg',
-            'photos/image2.jpg'
-            // Add more photo paths here
-        ];
+        // 3. Fetch photo data from data.json
+        fetch('data.json')
+            .then(response => response.json())
+            .then(photos => {
+                const markerBounds = [];
 
-        // 4. Loop through the photos, extract data, and plot them
-        photos.forEach(async (photoUrl) => {
-            try {
-                // Parse the image for GPS Latitude, Longitude, and the Camera Direction
-                const exifData = await exifr.parse(photoUrl, ['GPSLatitude', 'GPSLongitude', 'GPSImgDirection']);
+                // 4. Loop through the photos, plot them, and collect their coordinates
+                photos.forEach(photo => {
+                    if (photo.lat && photo.lng) {
+                        const lat = photo.lat;
+                        const lng = photo.lng;
+                        const direction = photo.direction || 0;
+                        const photoUrl = photo.filename;
 
-                if (exifData && exifData.latitude && exifData.longitude) {
-                    const lat = exifData.latitude;
-                    const lng = exifData.longitude;
-                    
-                    // GPSImgDirection is the bearing in degrees from True North (0-359.9)
-                    const direction = exifData.GPSImgDirection || 0;
+                        // Create an HTML arrow icon rotated to match the camera direction
+                        const iconHtml = `<div class="camera-marker" style="transform: rotate(${direction}deg);">⬆</div>`;
 
-                    // Create an HTML arrow icon rotated to match the camera direction
-                    const iconHtml = `<div class="camera-marker" style="transform: rotate(${direction}deg);">⬆</div>`;
+                        const customIcon = L.divIcon({
+                            html: iconHtml,
+                            className: '', // Overrides the default Leaflet white square background
+                            iconSize: [24, 24],
+                            iconAnchor: [12, 12]
+                        });
 
-                    const customIcon = L.divIcon({
-                        html: iconHtml,
-                        className: '', // Overrides the default Leaflet white square background
-                        iconSize: [24, 24],
-                        iconAnchor: [12, 12] // Anchors the center of the arrow to the exact coordinate
-                    });
+                        // Place the marker on the map
+                        const marker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
 
-                    // Place the marker on the map
-                    const marker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
+                        // Add a popup
+                        marker.bindPopup(`
+                            <div class="photo-popup">
+                                <img src="${photoUrl}" alt="Geotagged Photo" />
+                                <br>
+                                <small>Camera Direction: ${direction.toFixed(1)}°</small>
+                            </div>
+                        `);
+                        
+                        // Add coordinates to the bounds array
+                        markerBounds.push([lat, lng]);
+                    }
+                });
 
-                    // Add a popup that shows the image and the exact degree when clicked
-                    marker.bindPopup(`
-                        <div class="photo-popup">
-                            <img src="${photoUrl}" alt="Geotagged Photo" />
-                            <br>
-                            <small>Camera Direction: ${direction.toFixed(1)}°</small>
-                        </div>
-                    `);
+                // 5. Automatically zoom the map to fit all markers
+                if (markerBounds.length > 0) {
+                    map.fitBounds(markerBounds);
+                } else {
+                    // Default to Beirut if no photos are found
+                    map.setView([33.8938, 35.5018], 13);
                 }
-            } catch (error) {
-                console.error(`Could not read EXIF data for ${photoUrl}:`, error);
-            }
-        });
+            })
+            .catch(error => {
+                console.error('Error loading photo data:', error);
+                // Default to Beirut on error
+                map.setView([33.8938, 35.5018], 13);
+            });
     </script>
 </body>
 </html>
